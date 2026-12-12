@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#FFFFFF" id="meta-theme-color" />
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Tasks" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+
+  <title>Tasks</title>
+  <style>
+    :root {
+      --bg: #FFFFFF;
+      --fg: #000000;
+      --subtle: rgba(0, 0, 0, 0.28);
+      --faint: rgba(0, 0, 0, 0.08);
+      --border: rgba(0, 0, 0, 0.12);
+    }
+
+    [data-theme="dark"] {
+      --bg: #000000;
+      --fg: #FFFFFF;
+      --subtle: rgba(255, 255, 255, 0.34);
+      --faint: rgba(255, 255, 255, 0.1);
+      --border: rgba(255, 255, 255, 0.16);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+      overscroll-behavior: none;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .feed {
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      overflow-y: scroll;
+      scroll-snap-type: y mandatory;
+      overscroll-behavior-y: contain;
+      touch-action: pan-y;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .feed::-webkit-scrollbar {
+      display: none;
+    }
+
+    .task-slide {
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px;
+      position: relative;
+    }
+
+    .task-title {
+      font-size: clamp(2.25rem, 8vw, 4.5rem);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      text-align: center;
+      color: var(--fg);
+      max-width: 18ch;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+
+    .empty-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: var(--subtle);
+    }
+
+    .icon-btn {
+      position: fixed;
+      z-index: 20;
+      background: transparent;
+      border: none;
+      color: var(--fg);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px;
+      border-radius: 9999px;
+      touch-action: manipulation;
+      transition: opacity 0.2s ease, transform 0.15s ease;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.9);
+    }
+
+    .btn-theme {
+      top: calc(14px + env(safe-area-inset-top));
+      left: calc(14px + env(safe-area-inset-left));
+      opacity: 0.42;
+    }
+
+    .btn-theme:hover {
+      opacity: 0.85;
+    }
+
+    .btn-menu {
+      top: calc(14px + env(safe-area-inset-top));
+      right: calc(14px + env(safe-area-inset-right));
+      opacity: 0.42;
+    }
+
+    .btn-menu:hover {
+      opacity: 0.85;
+    }
+
+    .btn-add {
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      right: calc(18px + env(safe-area-inset-right));
+      opacity: 0.55;
+    }
+
+    .btn-add:hover {
+      opacity: 1;
+    }
+
+    .btn-check {
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      width: 52px;
+      height: 52px;
+      padding: 0;
+      border: 1.5px solid var(--border);
+      opacity: 0.85;
+    }
+
+    .btn-check:hover {
+      border-color: var(--fg);
+      opacity: 1;
+    }
+
+    .btn-check:active {
+      transform: translateX(-50%) scale(0.92);
+    }
+
+    .btn-check.is-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .ink-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .ink-circle {
+      position: fixed;
+      border-radius: 50%;
+      background-color: var(--fg);
+      transform: translate(-50%, -50%) scale(0);
+      will-change: transform;
+      pointer-events: none;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background-color: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
+    }
+
+    .overlay.is-open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .overlay-close {
+      position: fixed;
+      top: calc(14px + env(safe-area-inset-top));
+      right: calc(14px + env(safe-area-inset-right));
+      z-index: 45;
+      background: transparent;
+      border: none;
+      color: var(--fg);
+      cursor: pointer;
+      padding: 10px;
+      border-radius: 9999px;
+      opacity: 0.55;
+      touch-action: manipulation;
+    }
+
+    .overlay-close:hover {
+      opacity: 1;
+    }
+
+    .add-input {
+      width: 100%;
+      max-width: 18ch;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--fg);
+      caret-color: var(--fg);
+      font-family: inherit;
+      font-size: clamp(2rem, 7vw, 4rem);
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      text-align: center;
+    }
+
+    .menu-overlay {
+      align-items: flex-start;
+      justify-content: center;
+      padding: calc(72px + env(safe-area-inset-top)) 24px calc(40px + env(safe-area-inset-bottom));
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .menu-list {
+      width: 100%;
+      max-width: 520px;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .menu-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 6px;
+      border-radius: 10px;
+      background-color: var(--bg);
+      transition: transform 0.16s cubic-bezier(0.2, 0, 0, 1);
+      position: relative;
+    }
+
+    .menu-item.is-dragging {
+      transition: none;
+      z-index: 5;
+      background-color: var(--faint);
+    }
+
+    .drag-handle {
+      background: transparent;
+      border: none;
+      color: var(--subtle);
+      cursor: grab;
+      padding: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      flex-shrink: 0;
+    }
+
+    .drag-handle:active {
+      cursor: grabbing;
+      color: var(--fg);
+    }
+
+    .menu-task-btn {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      color: var(--fg);
+      font-family: inherit;
+      font-size: 1.125rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      text-align: left;
+      padding: 8px 4px;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .menu-item.is-current .menu-task-btn {
+      font-weight: 800;
+    }
+
+    .delete-btn {
+      background: transparent;
+      border: none;
+      color: var(--subtle);
+      cursor: pointer;
+      padding: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      touch-action: manipulation;
+      transition: color 0.15s ease;
+    }
+
+    .delete-btn:hover {
+      color: var(--fg);
+    }
+  </style>
+</head>
+<body>
+  <main class="feed" id="feed" aria-live="polite"></main>
+
+  <button class="icon-btn btn-theme" id="theme-toggle" type="button" aria-label="Toggle theme">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9"></circle>
+      <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"></path>
+    </svg>
+  </button>
+
+  <button class="icon-btn btn-menu" id="menu-open" type="button" aria-label="Tasks menu">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <line x1="4" y1="8" x2="20" y2="8"></line>
+      <line x1="4" y1="16" x2="20" y2="16"></line>
+    </svg>
+  </button>
+
+  <button class="icon-btn btn-check" id="check-btn" type="button" aria-label="Complete task">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="20 6 9 17 4 12"></polyline>
+    </svg>
+  </button>
+
+  <button class="icon-btn btn-add" id="add-open" type="button" aria-label="Add task">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+      <line x1="12" y1="5" x2="12" y2="19"></line>
+      <line x1="5" y1="12" x2="19" y2="12"></line>
+    </svg>
+  </button>
+
+  <div class="overlay" id="add-overlay" aria-hidden="true">
+    <button class="overlay-close" id="add-close" type="button" aria-label="Close">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+      </svg>
+    </button>
+    <input class="add-input" id="add-input" type="text" autocomplete="off" enterkeyhint="done" aria-label="New task" />
+  </div>
+
+  <div class="overlay menu-overlay" id="menu-overlay" aria-hidden="true">
+    <button class="overlay-close" id="menu-close" type="button" aria-label="Close">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+      </svg>
+    </button>
+    <ul class="menu-list" id="menu-list"></ul>
+  </div>
+
+  <div class="ink-layer" id="ink-layer" aria-hidden="true"></div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'minimal_snap_tasks_v1';
+      const THEME_KEY = 'minimal_snap_theme_v1';
+
+      const DEFAULT_TASKS = [
+        'Write the first draft',
+        'Take a twenty-minute walk',
+        'Read one chapter',
+        'Clear your desk'
+      ];
+
+      const feedEl = document.getElementById('feed');
+      const checkBtn = document.getElementById('check-btn');
+      const themeToggle = document.getElementById('theme-toggle');
+      const metaThemeColor = document.getElementById('meta-theme-color');
+      const inkLayer = document.getElementById('ink-layer');
+
+      const addOpenBtn = document.getElementById('add-open');
+      const addCloseBtn = document.getElementById('add-close');
+      const addOverlay = document.getElementById('add-overlay');
+      const addInput = document.getElementById('add-input');
+
+      const menuOpenBtn = document.getElementById('menu-open');
+      const menuCloseBtn = document.getElementById('menu-close');
+      const menuOverlay = document.getElementById('menu-overlay');
+      const menuList = document.getElementById('menu-list');
+
+      let tasks = loadTasks();
+      let activeIndex = 0;
+      let isAnimating = false;
+
+      function loadTasks() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw === null) {
+            const initial = DEFAULT_TASKS.map((title, i) => ({
+              id: `${Date.now()}_${i}`,
+              title
+            }));
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
+            return initial;
+          }
+          const parsed = JSON.parse(raw);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function saveTasks() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+        } catch {}
+      }
+
+      function applyTheme(theme) {
+        const isDark = theme === 'dark';
+        document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+        metaThemeColor.setAttribute('content', isDark ? '#000000' : '#FFFFFF');
+        try {
+          localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+        } catch {}
+      }
+
+      const savedTheme = (() => {
+        try {
+          return localStorage.getItem(THEME_KEY) || 'light';
+        } catch {
+          return 'light';
+        }
+      })();
+      applyTheme(savedTheme);
+
+      themeToggle.addEventListener('click', () => {
+        const current = document.documentElement.getAttribute('data-theme');
+        applyTheme(current === 'dark' ? 'light' : 'dark');
+      });
+
+      function renderFeed(targetIndex = activeIndex) {
+        feedEl.innerHTML = '';
+
+        if (tasks.length === 0) {
+          const slide = document.createElement('section');
+          slide.className = 'task-slide';
+          const dot = document.createElement('div');
+          dot.className = 'empty-dot';
+          slide.appendChild(dot);
+          feedEl.appendChild(slide);
+          checkBtn.classList.add('is-hidden');
+          activeIndex = 0;
+          return;
+        }
+
+        checkBtn.classList.remove('is-hidden');
+        const clampedIndex = Math.max(0, Math.min(targetIndex, tasks.length - 1));
+        activeIndex = clampedIndex;
+
+        const frag = document.createDocumentFragment();
+        tasks.forEach((task) => {
+          const slide = document.createElement('section');
+          slide.className = 'task-slide';
+
+          const h1 = document.createElement('h1');
+          h1.className = 'task-title';
+          h1.textContent = task.title;
+
+          slide.appendChild(h1);
+          frag.appendChild(slide);
+        });
+
+        feedEl.appendChild(frag);
+        snapInstant(clampedIndex);
+      }
+
+      function snapInstant(index) {
+        const h = feedEl.clientHeight || window.innerHeight;
+        feedEl.style.scrollSnapType = 'none';
+        feedEl.style.scrollBehavior = 'auto';
+        feedEl.scrollTop = index * h;
+        void feedEl.offsetHeight;
+        feedEl.style.scrollSnapType = '';
+        feedEl.style.scrollBehavior = '';
+      }
+
+      function getCurrentIndex() {
+        if (tasks.length === 0) return 0;
+        const h = feedEl.clientHeight || window.innerHeight;
+        return Math.max(0, Math.min(Math.round(feedEl.scrollTop / h), tasks.length - 1));
+      }
+
+      feedEl.addEventListener('scroll', () => {
+        if (!isAnimating) {
+          activeIndex = getCurrentIndex();
+        }
+      }, { passive: true });
+
+      window.addEventListener('resize', () => {
+        if (!isAnimating && tasks.length > 0) {
+          snapInstant(activeIndex);
+        }
+      });
+
+      async function completeTaskAt(x, y) {
+        if (isAnimating || tasks.length === 0) return;
+        isAnimating = true;
+
+        const indexToComplete = getCurrentIndex();
+
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const maxRadius = Math.hypot(Math.max(x, vw - x), Math.max(y, vh - y)) + 4;
+        const diameter = maxRadius * 2;
+
+        const ink = document.createElement('div');
+        ink.className = 'ink-circle';
+        ink.style.left = `${x}px`;
+        ink.style.top = `${y}px`;
+        ink.style.width = `${diameter}px`;
+        ink.style.height = `${diameter}px`;
+        inkLayer.appendChild(ink);
+
+        const easing = 'cubic-bezier(0.45, 0, 0.55, 1)';
+
+        const expandAnim = ink.animate(
+          [
+            { transform: 'translate(-50%, -50%) scale(0)' },
+            { transform: 'translate(-50%, -50%) scale(1)' }
+          ],
+          { duration: 450, easing, fill: 'forwards' }
+        );
+        await expandAnim.finished;
+
+        tasks.splice(indexToComplete, 1);
+        saveTasks();
+
+        const nextIndex = tasks.length === 0
+          ? 0
+          : (indexToComplete >= tasks.length ? 0 : indexToComplete);
+
+        renderFeed(nextIndex);
+
+        await new Promise((resolve) => setTimeout(resolve, 150));
+
+        const retractAnim = ink.animate(
+          [
+            { transform: 'translate(-50%, -50%) scale(1)' },
+            { transform: 'translate(-50%, -50%) scale(0)' }
+          ],
+          { duration: 400, easing, fill: 'forwards' }
+        );
+        await retractAnim.finished;
+
+        ink.remove();
+        isAnimating = false;
+      }
+
+      checkBtn.addEventListener('click', (e) => {
+        if (isAnimating || tasks.length === 0) return;
+        let x = e.clientX;
+        let y = e.clientY;
+        if (!x && !y) {
+          const rect = checkBtn.getBoundingClientRect();
+          x = rect.left + rect.width / 2;
+          y = rect.top + rect.height / 2;
+        }
+        completeTaskAt(x, y);
+      });
+
+      let downX = 0;
+      let downY = 0;
+      let lastTapTime = 0;
+      let lastTapX = 0;
+      let lastTapY = 0;
+
+      feedEl.addEventListener('pointerdown', (e) => {
+        downX = e.clientX;
+        downY = e.clientY;
+      }, { passive: true });
+
+      feedEl.addEventListener('pointerup', (e) => {
+        if (isAnimating || tasks.length === 0) return;
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) > 12) {
+          lastTapTime = 0;
+          return;
+        }
+
+        const now = performance.now();
+        const dt = now - lastTapTime;
+        const dist = Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY);
+
+        if (dt > 0 && dt < 320 && dist < 56) {
+          lastTapTime = 0;
+          completeTaskAt(e.clientX, e.clientY);
+        } else {
+          lastTapTime = now;
+          lastTapX = e.clientX;
+          lastTapY = e.clientY;
+        }
+      });
+
+      function openAddOverlay() {
+        if (isAnimating) return;
+        addOverlay.classList.add('is-open');
+        addOverlay.setAttribute('aria-hidden', 'false');
+        addInput.value = '';
+        requestAnimationFrame(() => addInput.focus());
+      }
+
+      function closeAddOverlay() {
+        addOverlay.classList.remove('is-open');
+        addOverlay.setAttribute('aria-hidden', 'true');
+        addInput.blur();
+      }
+
+      addOpenBtn.addEventListener('click', openAddOverlay);
+      addCloseBtn.addEventListener('click', closeAddOverlay);
+
+      addOverlay.addEventListener('click', (e) => {
+        if (e.target === addOverlay) closeAddOverlay();
+      });
+
+      addInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const title = addInput.value.trim();
+          if (title) {
+            tasks.push({ id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, title });
+            saveTasks();
+            const newIndex = tasks.length - 1;
+            closeAddOverlay();
+            renderFeed(newIndex);
+          } else {
+            closeAddOverlay();
+          }
+        } else if (e.key === 'Escape') {
+          closeAddOverlay();
+        }
+      });
+
+      function openMenuOverlay() {
+        if (isAnimating) return;
+        activeIndex = getCurrentIndex();
+        renderMenuList();
+        menuOverlay.classList.add('is-open');
+        menuOverlay.setAttribute('aria-hidden', 'false');
+      }
+
+      function closeMenuOverlay() {
+        menuOverlay.classList.remove('is-open');
+        menuOverlay.setAttribute('aria-hidden', 'true');
+      }
+
+      menuOpenBtn.addEventListener('click', openMenuOverlay);
+      menuCloseBtn.addEventListener('click', closeMenuOverlay);
+
+      menuOverlay.addEventListener('click', (e) => {
+        if (e.target === menuOverlay) closeMenuOverlay();
+      });
+
+      function renderMenuList() {
+        menuList.innerHTML = '';
+
+        tasks.forEach((task, index) => {
+          const li = document.createElement('li');
+          li.className = 'menu-item' + (index === activeIndex ? ' is-current' : '');
+          li.dataset.index = index;
+
+          const handle = document.createElement('button');
+          handle.type = 'button';
+          handle.className = 'drag-handle';
+          handle.setAttribute('aria-label', 'Reorder');
+          handle.innerHTML = `
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="5" y1="9" x2="19" y2="9"></line>
+              <line x1="5" y1="15" x2="19" y2="15"></line>
+            </svg>
+          `;
+          handle.addEventListener('pointerdown', (e) => startDrag(e, li, index));
+
+          const titleBtn = document.createElement('button');
+          titleBtn.type = 'button';
+          titleBtn.className = 'menu-task-btn';
+          titleBtn.textContent = task.title;
+          titleBtn.addEventListener('click', () => {
+            closeMenuOverlay();
+            renderFeed(index);
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'delete-btn';
+          delBtn.setAttribute('aria-label', 'Delete');
+          delBtn.innerHTML = `
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+            </svg>
+          `;
+          delBtn.addEventListener('click', () => {
+            tasks.splice(index, 1);
+            saveTasks();
+            if (activeIndex >= tasks.length) {
+              activeIndex = Math.max(0, tasks.length - 1);
+            } else if (index < activeIndex) {
+              activeIndex = Math.max(0, activeIndex - 1);
+            }
+            renderMenuList();
+            renderFeed(activeIndex);
+          });
+
+          li.appendChild(handle);
+          li.appendChild(titleBtn);
+          li.appendChild(delBtn);
+          menuList.appendChild(li);
+        });
+      }
+
+      function startDrag(e, dragEl, dragIndex) {
+        if (tasks.length < 2) return;
+        e.preventDefault();
+
+        const items = Array.from(menuList.children);
+        const rects = items.map((el) => el.getBoundingClientRect());
+        const dragRect = rects[dragIndex];
+        const stepHeight = dragRect.height + 4;
+        const startY = e.clientY;
+        let targetIndex = dragIndex;
+
+        dragEl.classList.add('is-dragging');
+        e.currentTarget.setPointerCapture(e.pointerId);
+
+        function onMove(ev) {
+          const dy = ev.clientY - startY;
+          dragEl.style.transform = `translateY(${dy}px)`;
+
+          const draggedCenter = dragRect.top + dragRect.height / 2 + dy;
+          let nextTarget = dragIndex;
+
+          for (let i = 0; i < rects.length; i++) {
+            const mid = rects[i].top + rects[i].height / 2;
+            if (i < dragIndex && draggedCenter < mid) {
+              nextTarget = Math.min(nextTarget, i);
+            } else if (i > dragIndex && draggedCenter > mid) {
+              nextTarget = Math.max(nextTarget, i);
+            }
+          }
+
+          targetIndex = nextTarget;
+
+          items.forEach((item, i) => {
+            if (i === dragIndex) return;
+            if (dragIndex < targetIndex && i > dragIndex && i <= targetIndex) {
+              item.style.transform = `translateY(${-stepHeight}px)`;
+            } else if (dragIndex > targetIndex && i >= targetIndex && i < dragIndex) {
+              item.style.transform = `translateY(${stepHeight}px)`;
+            } else {
+              item.style.transform = '';
+            }
+          });
+        }
+
+        function onEnd() {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onEnd);
+          window.removeEventListener('pointercancel', onEnd);
+
+          dragEl.classList.remove('is-dragging');
+          items.forEach((item) => {
+            item.style.transform = '';
+          });
+
+          if (targetIndex !== dragIndex) {
+            const currentId = tasks[activeIndex]?.id;
+            const [moved] = tasks.splice(dragIndex, 1);
+            tasks.splice(targetIndex, 0, moved);
+            saveTasks();
+
+            if (currentId) {
+              const updatedActive = tasks.findIndex((t) => t.id === currentId);
+              if (updatedActive !== -1) activeIndex = updatedActive;
+            }
+            renderMenuList();
+            renderFeed(activeIndex);
+          }
+        }
+
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onEnd);
+        window.addEventListener('pointercancel', onEnd);
+      }
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (addOverlay.classList.contains('is-open')) closeAddOverlay();
+          if (menuOverlay.classList.contains('is-open')) closeMenuOverlay();
+        }
+      });
+
+      renderFeed(0);
+
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
